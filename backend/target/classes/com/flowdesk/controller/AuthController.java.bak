@@ -1,0 +1,89 @@
+package com.flowdesk.controller;
+
+import com.flowdesk.dto.ApiResponse;
+import com.flowdesk.dto.AuthRequest;
+import com.flowdesk.dto.FirebaseAuthRequest;
+import com.flowdesk.dto.CreateEmployeeRequest;
+import com.flowdesk.model.User;
+import com.flowdesk.service.AuthenticationService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import jakarta.validation.Valid;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+
+@RestController
+@RequestMapping("/auth")
+public class AuthController {
+
+    @Autowired
+    private AuthenticationService authenticationService;
+
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> login(@Valid @RequestBody AuthRequest authRequest) {
+        try {
+            Map<String, Object> authResponse = authenticationService.authenticate(authRequest);
+            return ResponseEntity.ok(ApiResponse.success(authResponse, "Login successful"));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.error("Invalid credentials"));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Authentication failed"));
+        }
+    }
+
+    @PostMapping("/firebase-login")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> firebaseLogin(@Valid @RequestBody FirebaseAuthRequest firebaseRequest) {
+        try {
+            Map<String, Object> authResponse = authenticationService.authenticateFirebaseUser(firebaseRequest);
+            return ResponseEntity.ok(ApiResponse.success(authResponse, "Firebase login successful"));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.error("Invalid Firebase credentials or unauthorized role"));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Firebase authentication failed"));
+        }
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<ApiResponse<User>> register(@Valid @RequestBody User user) {
+        try {
+            User registeredUser = authenticationService.registerUser(user);
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success(registeredUser, "User registered successfully"));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Registration failed"));
+        }
+    }
+
+    @PostMapping("/create-employee")
+    public ResponseEntity<ApiResponse<User>> createEmployee(@Valid @RequestBody CreateEmployeeRequest request) {
+        try {
+            User createdEmployee = authenticationService.createEmployee(request);
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success(createdEmployee, "Employee created successfully"));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to create employee"));
+        }
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Object>> logout() {
+        // In a stateless JWT implementation, logout is typically handled on the client side
+        // by simply removing the token from storage
+        return ResponseEntity.ok(ApiResponse.success(null, "Logout successful"));
+    }
+}

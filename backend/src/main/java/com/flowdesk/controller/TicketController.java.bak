@@ -1,0 +1,199 @@
+package com.flowdesk.controller;
+
+import com.flowdesk.dto.ApiResponse;
+import com.flowdesk.dto.TicketRequest;
+import com.flowdesk.dto.TicketStatusUpdateRequest;
+import com.flowdesk.model.Ticket;
+import com.flowdesk.model.TicketHistory;
+import com.flowdesk.service.TicketService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import jakarta.validation.Valid;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+
+@RestController
+@RequestMapping("/tickets")
+public class TicketController {
+
+    @Autowired
+    private TicketService ticketService;
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<Ticket>> createTicket(@Valid @RequestBody TicketRequest ticketRequest,
+                                                          Authentication authentication) {
+        try {
+            String userEmail = authentication.getName();
+            Ticket ticket = ticketService.createTicket(ticketRequest, userEmail);
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success(ticket, "Ticket created successfully"));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to create ticket"));
+        }
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getTickets(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String priority,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            Authentication authentication) {
+        try {
+            String userEmail = authentication.getName();
+            List<Ticket> tickets;
+
+            // For employees, only return their own tickets
+            // For admins, return all tickets (filtered by parameters if provided)
+            if (authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
+                if (status != null) {
+                    Ticket.TicketStatus ticketStatus = Ticket.TicketStatus.valueOf(status.toUpperCase());
+                    tickets = ticketService.getTicketsByStatus(ticketStatus);
+                } else if (priority != null) {
+                    Ticket.TicketPriority ticketPriority = Ticket.TicketPriority.valueOf(priority.toUpperCase());
+                    tickets = ticketService.getTicketsByPriority(ticketPriority);
+                } else {
+                    tickets = ticketService.getAllTickets();
+                }
+            } else {
+                tickets = ticketService.getTicketsByUser(userEmail);
+            }
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("content", tickets);
+            response.put("page", page);
+            response.put("size", size);
+            response.put("totalElements", tickets.size());
+            response.put("totalPages", (int) Math.ceil((double) tickets.size() / size));
+
+            return ResponseEntity.ok(ApiResponse.success(response));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve tickets"));
+        }
+    }
+
+    @GetMapping("/{ticketId}")
+    public ResponseEntity<ApiResponse<Ticket>> getTicket(@PathVariable String ticketId,
+                                                          Authentication authentication) {
+        try {
+            Ticket ticket = ticketService.getTicketById(ticketId);
+            if (ticket == null) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(ApiResponse.error("Ticket not found"));
+            }
+
+            // Check if user has permission to view this ticket
+            String userEmail = authentication.getName();
+            boolean isAdmin = authentication.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
+            if (!isAdmin && !ticket.getRaisedBy().equals(userEmail) && 
+                !userEmail.equals(ticket.getAssignedTo())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("Access denied"));
+            }
+
+            return ResponseEntity.ok(ApiResponse.success(ticket));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve ticket"));
+        }
+    }
+
+    @PutMapping("/{ticketId}/status")
+    public ResponseEntity<ApiResponse<Ticket>> updateTicketStatus(
+            @PathVariable String ticketId,
+            @Valid @RequestBody TicketStatusUpdateRequest updateRequest,
+            Authentication authentication) {
+        try {
+            String userEmail = authentication.getName();
+            boolean isAdmin = authentication.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
+            if (!isAdmin) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("Only admins can update ticket status"));
+            }
+
+            Ticket ticket = ticketService.updateTicketStatus(ticketId, updateRequest, userEmail);
+            return ResponseEntity.ok(ApiResponse.success(ticket, "Ticket status updated successfully"));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to update ticket status"));
+        }
+    }
+
+    @PutMapping("/{ticketId}/assign")
+    public ResponseEntity<ApiResponse<Ticket>> assignTicket(
+            @PathVariable String ticketId,
+            @RequestBody Map<String, String> request,
+            Authentication authentication) {
+        try {
+            String userEmail = authentication.getName();
+            boolean isAdmin = authentication.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
+            if (!isAdmin) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("Only admins can assign tickets"));
+            }
+
+            String assignedTo = request.get("assignedTo");
+            if (assignedTo == null || assignedTo.trim().isEmpty()) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(ApiResponse.error("assignedTo field is required"));
+            }
+
+            Ticket ticket = ticketService.assignTicket(ticketId, assignedTo, userEmail);
+            return ResponseEntity.ok(ApiResponse.success(ticket, "Ticket assigned successfully"));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to assign ticket"));
+        }
+    }
+
+    @GetMapping("/{ticketId}/history")
+    public ResponseEntity<ApiResponse<List<TicketHistory>>> getTicketHistory(
+            @PathVariable String ticketId,
+            Authentication authentication) {
+        try {
+            Ticket ticket = ticketService.getTicketById(ticketId);
+            if (ticket == null) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(ApiResponse.error("Ticket not found"));
+            }
+
+            // Check if user has permission to view this ticket history
+            String userEmail = authentication.getName();
+            boolean isAdmin = authentication.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
+            if (!isAdmin && !ticket.getRaisedBy().equals(userEmail) && 
+                !userEmail.equals(ticket.getAssignedTo())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("Access denied"));
+            }
+
+            List<TicketHistory> history = ticketService.getTicketHistory(ticketId);
+            return ResponseEntity.ok(ApiResponse.success(history));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve ticket history"));
+        }
+    }
+}

@@ -1,0 +1,113 @@
+package com.flowdesk.controller;
+
+import com.flowdesk.dto.ApiResponse;
+import com.flowdesk.model.User;
+import com.flowdesk.service.UserService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import jakarta.validation.Valid;
+import java.util.concurrent.ExecutionException;
+
+@RestController
+@RequestMapping("/users")
+public class UserController {
+
+    @Autowired
+    private UserService userService;
+
+    @GetMapping("/profile")
+    public ResponseEntity<ApiResponse<User>> getCurrentUser(Authentication authentication) {
+        try {
+            String userEmail = authentication.getName();
+            User user = userService.getUserByEmail(userEmail);
+            if (user == null) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(ApiResponse.error("User not found"));
+            }
+
+            // Don't send password in response
+            user.setPassword(null);
+            return ResponseEntity.ok(ApiResponse.success(user));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve user profile"));
+        }
+    }
+
+    @PutMapping("/profile")
+    public ResponseEntity<ApiResponse<User>> updateProfile(@Valid @RequestBody User userDetails,
+                                                           Authentication authentication) {
+        try {
+            String userEmail = authentication.getName();
+            User currentUser = userService.getUserByEmail(userEmail);
+            if (currentUser == null) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(ApiResponse.error("User not found"));
+            }
+
+            // Update only allowed fields
+            if (userDetails.getName() != null) {
+                currentUser.setName(userDetails.getName());
+            }
+            if (userDetails.getDepartment() != null) {
+                currentUser.setDepartment(userDetails.getDepartment());
+            }
+
+            User updatedUser = userService.updateUser(currentUser.getUserId(), currentUser);
+            updatedUser.setPassword(null); // Don't send password in response
+
+            return ResponseEntity.ok(ApiResponse.success(updatedUser, "Profile updated successfully"));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to update profile"));
+        }
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<java.util.List<User>>> getAllUsers(Authentication authentication) {
+        try {
+            boolean isAdmin = authentication.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
+            if (!isAdmin) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("Access denied"));
+            }
+
+            java.util.List<User> users = userService.getAllUsers();
+            // Remove passwords from response
+            users.forEach(user -> user.setPassword(null));
+
+            return ResponseEntity.ok(ApiResponse.success(users));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve users"));
+        }
+    }
+
+    @GetMapping("/admins")
+    public ResponseEntity<ApiResponse<java.util.List<User>>> getAdmins(Authentication authentication) {
+        try {
+            boolean isAdmin = authentication.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
+            if (!isAdmin) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("Access denied"));
+            }
+
+            java.util.List<User> admins = userService.getUsersByRole(User.UserRole.ADMIN);
+            // Remove passwords from response
+            admins.forEach(user -> user.setPassword(null));
+
+            return ResponseEntity.ok(ApiResponse.success(admins));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve admins"));
+        }
+    }
+}

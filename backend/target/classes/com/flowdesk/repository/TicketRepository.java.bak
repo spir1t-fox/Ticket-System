@@ -1,0 +1,157 @@
+package com.flowdesk.repository;
+
+import com.flowdesk.model.Ticket;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Query;
+import com.google.cloud.firestore.QueryDocumentSnapshot;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Repository;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
+@Repository
+public class TicketRepository {
+
+    @Autowired
+    private Firestore firestore;
+
+    private static final String COLLECTION_NAME = "tickets";
+
+    public Ticket save(Ticket ticket) throws ExecutionException, InterruptedException {
+        if (ticket.getTicketId() == null) {
+            ticket.setTicketId(generateTicketId());
+        }
+        
+        firestore.collection(COLLECTION_NAME).document(ticket.getTicketId()).set(ticket).get();
+        return ticket;
+    }
+
+    public Ticket findById(String ticketId) throws ExecutionException, InterruptedException {
+        QueryDocumentSnapshot document = firestore.collection(COLLECTION_NAME)
+                .document(ticketId)
+                .get()
+                .get();
+        
+        if (document.exists()) {
+            return document.toObject(Ticket.class);
+        }
+        return null;
+    }
+
+    public List<Ticket> findByRaisedBy(String raisedBy) throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .whereEqualTo("raisedBy", raisedBy)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .get()
+                .get()
+                .getDocuments();
+        
+        List<Ticket> tickets = new ArrayList<>();
+        for (QueryDocumentSnapshot document : documents) {
+            tickets.add(document.toObject(Ticket.class));
+        }
+        return tickets;
+    }
+
+    public List<Ticket> findByAssignedTo(String assignedTo) throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .whereEqualTo("assignedTo", assignedTo)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .get()
+                .get()
+                .getDocuments();
+        
+        List<Ticket> tickets = new ArrayList<>();
+        for (QueryDocumentSnapshot document : documents) {
+            tickets.add(document.toObject(Ticket.class));
+        }
+        return tickets;
+    }
+
+    public List<Ticket> findByStatus(Ticket.TicketStatus status) throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .whereEqualTo("status", status)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .get()
+                .get()
+                .getDocuments();
+        
+        List<Ticket> tickets = new ArrayList<>();
+        for (QueryDocumentSnapshot document : documents) {
+            tickets.add(document.toObject(Ticket.class));
+        }
+        return tickets;
+    }
+
+    public List<Ticket> findByPriority(Ticket.TicketPriority priority) throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .whereEqualTo("priority", priority)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .get()
+                .get()
+                .getDocuments();
+        
+        List<Ticket> tickets = new ArrayList<>();
+        for (QueryDocumentSnapshot document : documents) {
+            tickets.add(document.toObject(Ticket.class));
+        }
+        return tickets;
+    }
+
+    public List<Ticket> findAll() throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .get()
+                .get()
+                .getDocuments();
+        
+        List<Ticket> tickets = new ArrayList<>();
+        for (QueryDocumentSnapshot document : documents) {
+            tickets.add(document.toObject(Ticket.class));
+        }
+        return tickets;
+    }
+
+    public List<Ticket> findAllWithPagination(int page, int size) throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(size)
+                .offset(page * size)
+                .get()
+                .get()
+                .getDocuments();
+        
+        List<Ticket> tickets = new ArrayList<>();
+        for (QueryDocumentSnapshot document : documents) {
+            tickets.add(document.toObject(Ticket.class));
+        }
+        return tickets;
+    }
+
+    public void deleteById(String ticketId) throws ExecutionException, InterruptedException {
+        firestore.collection(COLLECTION_NAME).document(ticketId).delete().get();
+    }
+
+    public boolean existsById(String ticketId) throws ExecutionException, InterruptedException {
+        return firestore.collection(COLLECTION_NAME).document(ticketId).get().get().exists();
+    }
+
+    public long count() throws ExecutionException, InterruptedException {
+        return firestore.collection(COLLECTION_NAME).get().get().size();
+    }
+
+    public long countByStatus(Ticket.TicketStatus status) throws ExecutionException, InterruptedException {
+        return firestore.collection(COLLECTION_NAME)
+                .whereEqualTo("status", status)
+                .get()
+                .get()
+                .size();
+    }
+
+    private String generateTicketId() {
+        return "TKT-" + System.currentTimeMillis() + "-" + 
+               String.format("%03d", (int)(Math.random() * 1000));
+    }
+}

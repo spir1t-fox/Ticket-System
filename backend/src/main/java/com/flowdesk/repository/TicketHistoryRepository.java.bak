@@ -1,0 +1,121 @@
+package com.flowdesk.repository;
+
+import com.flowdesk.model.TicketHistory;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Query;
+import com.google.cloud.firestore.QueryDocumentSnapshot;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Repository;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
+@Repository
+public class TicketHistoryRepository {
+
+    @Autowired
+    private Firestore firestore;
+
+    private static final String COLLECTION_NAME = "ticket_history";
+
+    public TicketHistory save(TicketHistory history) throws ExecutionException, InterruptedException {
+        if (history.getHistoryId() == null) {
+            history.setHistoryId(java.util.UUID.randomUUID().toString());
+        }
+        
+        firestore.collection(COLLECTION_NAME).document(history.getHistoryId()).set(history).get();
+        return history;
+    }
+
+    public TicketHistory findById(String historyId) throws ExecutionException, InterruptedException {
+        QueryDocumentSnapshot document = firestore.collection(COLLECTION_NAME)
+                .document(historyId)
+                .get()
+                .get();
+        
+        if (document.exists()) {
+            return document.toObject(TicketHistory.class);
+        }
+        return null;
+    }
+
+    public List<TicketHistory> findByTicketId(String ticketId) throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .whereEqualTo("ticketId", ticketId)
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .get()
+                .get()
+                .getDocuments();
+        
+        List<TicketHistory> histories = new ArrayList<>();
+        for (QueryDocumentSnapshot document : documents) {
+            histories.add(document.toObject(TicketHistory.class));
+        }
+        return histories;
+    }
+
+    public List<TicketHistory> findByPerformedBy(String performedBy) throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .whereEqualTo("performedBy", performedBy)
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .get()
+                .get()
+                .getDocuments();
+        
+        List<TicketHistory> histories = new ArrayList<>();
+        for (QueryDocumentSnapshot document : documents) {
+            histories.add(document.toObject(TicketHistory.class));
+        }
+        return histories;
+    }
+
+    public List<TicketHistory> findByAction(TicketHistory.TicketHistoryAction action) throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .whereEqualTo("action", action)
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .get()
+                .get()
+                .getDocuments();
+        
+        List<TicketHistory> histories = new ArrayList<>();
+        for (QueryDocumentSnapshot document : documents) {
+            histories.add(document.toObject(TicketHistory.class));
+        }
+        return histories;
+    }
+
+    public List<TicketHistory> findAll() throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .get()
+                .get()
+                .getDocuments();
+        
+        List<TicketHistory> histories = new ArrayList<>();
+        for (QueryDocumentSnapshot document : documents) {
+            histories.add(document.toObject(TicketHistory.class));
+        }
+        return histories;
+    }
+
+    public void deleteById(String historyId) throws ExecutionException, InterruptedException {
+        firestore.collection(COLLECTION_NAME).document(historyId).delete().get();
+    }
+
+    public boolean existsById(String historyId) throws ExecutionException, InterruptedException {
+        return firestore.collection(COLLECTION_NAME).document(historyId).get().get().exists();
+    }
+
+    public void deleteByTicketId(String ticketId) throws ExecutionException, InterruptedException {
+        List<QueryDocumentSnapshot> documents = firestore.collection(COLLECTION_NAME)
+                .whereEqualTo("ticketId", ticketId)
+                .get()
+                .get()
+                .getDocuments();
+        
+        for (QueryDocumentSnapshot document : documents) {
+            document.getReference().delete();
+        }
+    }
+}

@@ -1,0 +1,135 @@
+package com.flowdesk.model;
+
+import com.google.cloud.firestore.annotation.DocumentId;
+import com.google.cloud.firestore.annotation.IgnoreProperty;
+import org.springframework.data.annotation.CreatedDate;
+
+import java.util.Date;
+
+public class TicketHistory {
+    
+    @DocumentId
+    private String historyId;
+    
+    private String ticketId;
+    
+    private TicketHistoryAction action;
+    
+    private String description;
+    
+    private String performedBy;
+    
+    @CreatedDate
+    private Date timestamp;
+    
+    private Ticket.TicketStatus previousStatus;
+    
+    private Ticket.TicketStatus newStatus;
+
+    public enum TicketHistoryAction {
+        CREATED, UPDATED, ASSIGNED, RESOLVED, CLOSED
+    }
+
+    // Constructors
+    public TicketHistory() {}
+
+    public TicketHistory(String historyId, String ticketId, TicketHistoryAction action, 
+                        String description, String performedBy) {
+        this.historyId = historyId;
+        this.ticketId = ticketId;
+        this.action = action;
+        this.description = description;
+        this.performedBy = performedBy;
+    }
+
+    public TicketHistory(String historyId, String ticketId, TicketHistoryAction action, 
+                        String description, String performedBy, 
+                        Ticket.TicketStatus previousStatus, Ticket.TicketStatus newStatus) {
+        this.historyId = historyId;
+        this.ticketId = ticketId;
+        this.action = action;
+        this.description = description;
+        this.performedBy = performedBy;
+        this.previousStatus = previousStatus;
+        this.newStatus = newStatus;
+    }
+
+    // Getters and Setters
+    public String getHistoryId() {
+        return historyId;
+    }
+
+    public void setHistoryId(String historyId) {
+        this.historyId = historyId;
+    }
+
+    public String getTicketId() {
+        return ticketId;
+    }
+
+    public void setTicketId(String ticketId) {
+        this.ticketId = ticketId;
+    }
+
+    public TicketHistoryAction getAction() {
+        return action;
+    }
+
+    public void setAction(TicketHistoryAction action) {
+        this.action = action;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public String getPerformedBy() {
+        return performedBy;
+    }
+
+    public void setPerformedBy(String performedBy) {
+        this.performedBy = performedBy;
+    }
+
+    public Date getTimestamp() {
+        return timestamp;
+    }
+
+    public void setTimestamp(Date timestamp) {
+        this.timestamp = timestamp;
+    }
+
+    public Ticket.TicketStatus getPreviousStatus() {
+        return previousStatus;
+    }
+
+    public void setPreviousStatus(Ticket.TicketStatus previousStatus) {
+        this.previousStatus = previousStatus;
+    }
+
+    public Ticket.TicketStatus getNewStatus() {
+        return newStatus;
+    }
+
+    public void setNewStatus(Ticket.TicketStatus newStatus) {
+        this.newStatus = newStatus;
+    }
+
+    @Override
+    public String toString() {
+        return "TicketHistory{" +
+                "historyId='" + historyId + '\'' +
+                ", ticketId='" + ticketId + '\'' +
+                ", action=" + action +
+                ", description='" + description + '\'' +
+                ", performedBy='" + performedBy + '\'' +
+                ", timestamp=" + timestamp +
+                ", previousStatus=" + previousStatus +
+                ", newStatus=" + newStatus +
+                '}';
+    }
+}

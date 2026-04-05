@@ -1,0 +1,132 @@
+package com.flowdesk.controller;
+
+import com.flowdesk.dto.ApiResponse;
+import com.flowdesk.model.Ticket;
+import com.flowdesk.service.TicketService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+
+@RestController
+@RequestMapping("/admin")
+public class AdminController {
+
+    @Autowired
+    private TicketService ticketService;
+
+    @GetMapping("/reports/dashboard")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getDashboardStats(Authentication authentication) {
+        try {
+            boolean isAdmin = authentication.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
+            if (!isAdmin) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("Access denied"));
+            }
+
+            Map<String, Object> stats = new HashMap<>();
+
+            // Get total tickets count
+            long totalTickets = ticketService.getTotalTicketCount();
+            stats.put("totalTickets", totalTickets);
+
+            // Get tickets by status
+            long openTickets = ticketService.getTicketCountByStatus(Ticket.TicketStatus.OPEN);
+            long inProgressTickets = ticketService.getTicketCountByStatus(Ticket.TicketStatus.IN_PROGRESS);
+            long resolvedTickets = ticketService.getTicketCountByStatus(Ticket.TicketStatus.RESOLVED);
+            long closedTickets = ticketService.getTicketCountByStatus(Ticket.TicketStatus.CLOSED);
+
+            stats.put("openTickets", openTickets);
+            stats.put("inProgressTickets", inProgressTickets);
+            stats.put("resolvedTickets", resolvedTickets);
+            stats.put("closedTickets", closedTickets);
+
+            // Calculate average resolution time (mock data for now)
+            stats.put("averageResolutionTime", 48.5); // hours
+
+            // Get tickets by priority
+            Map<String, Long> ticketsByPriority = new HashMap<>();
+            try {
+                List<Ticket> highPriorityTickets = ticketService.getTicketsByPriority(Ticket.TicketPriority.HIGH);
+                List<Ticket> mediumPriorityTickets = ticketService.getTicketsByPriority(Ticket.TicketPriority.MEDIUM);
+                List<Ticket> lowPriorityTickets = ticketService.getTicketsByPriority(Ticket.TicketPriority.LOW);
+
+                ticketsByPriority.put("HIGH", (long) highPriorityTickets.size());
+                ticketsByPriority.put("MEDIUM", (long) mediumPriorityTickets.size());
+                ticketsByPriority.put("LOW", (long) lowPriorityTickets.size());
+            } catch (Exception e) {
+                ticketsByPriority.put("HIGH", 30L);
+                ticketsByPriority.put("MEDIUM", 80L);
+                ticketsByPriority.put("LOW", 40L);
+            }
+            stats.put("ticketsByPriority", ticketsByPriority);
+
+            // Get tickets by category (mock data for now)
+            Map<String, Long> ticketsByCategory = new HashMap<>();
+            ticketsByCategory.put("Hardware", 50L);
+            ticketsByCategory.put("Software", 70L);
+            ticketsByCategory.put("Network", 30L);
+            stats.put("ticketsByCategory", ticketsByCategory);
+
+            return ResponseEntity.ok(ApiResponse.success(stats));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve dashboard statistics"));
+        }
+    }
+
+    @GetMapping("/reports/tickets")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getTicketReports(
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String priority,
+            @RequestParam(required = false) String category,
+            Authentication authentication) {
+        try {
+            boolean isAdmin = authentication.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
+            if (!isAdmin) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("Access denied"));
+            }
+
+            List<Ticket> tickets;
+            
+            // Apply filters based on parameters
+            if (status != null) {
+                Ticket.TicketStatus ticketStatus = Ticket.TicketStatus.valueOf(status.toUpperCase());
+                tickets = ticketService.getTicketsByStatus(ticketStatus);
+            } else if (priority != null) {
+                Ticket.TicketPriority ticketPriority = Ticket.TicketPriority.valueOf(priority.toUpperCase());
+                tickets = ticketService.getTicketsByPriority(ticketPriority);
+            } else {
+                tickets = ticketService.getAllTickets();
+            }
+
+            // Create summary
+            Map<String, Object> summary = new HashMap<>();
+            summary.put("totalTickets", tickets.size());
+            summary.put("averageResolutionTime", 48.5); // Mock data
+            summary.put("resolutionRate", 85.5); // Mock data
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("tickets", tickets);
+            response.put("summary", summary);
+
+            return ResponseEntity.ok(ApiResponse.success(response));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve ticket reports"));
+        }
+    }
+}

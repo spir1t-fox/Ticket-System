@@ -1,0 +1,127 @@
+package com.flowdesk.service;
+
+import com.flowdesk.dto.AuthRequest;
+import com.flowdesk.dto.FirebaseAuthRequest;
+import com.flowdesk.dto.CreateEmployeeRequest;
+import com.flowdesk.model.User;
+import com.flowdesk.security.JwtTokenUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+
+@Service
+public class AuthenticationService {
+
+    @Autowired
+    private AuthenticationManager authenticationManager;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private JwtTokenUtil jwtTokenUtil;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    public Map<String, Object> authenticate(AuthRequest authRequest) throws ExecutionException, InterruptedException {
+        try {
+            Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(authRequest.getEmail(), authRequest.getPassword())
+            );
+
+            UserDetails userDetails = (UserDetails) authentication.getPrincipal();
+            String token = jwtTokenUtil.generateToken(userDetails.getUsername());
+            
+            User user = userService.getUserByEmail(authRequest.getEmail());
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("token", token);
+            response.put("user", user);
+
+            return response;
+        } catch (BadCredentialsException e) {
+            throw new RuntimeException("Invalid email or password", e);
+        }
+    }
+
+    public Map<String, Object> authenticateFirebaseUser(FirebaseAuthRequest firebaseRequest) throws ExecutionException, InterruptedException {
+        // Firebase authentication is already validated on frontend
+        // We just need to verify the user exists and get their role
+        User user = userService.getUserByEmail(firebaseRequest.getEmail());
+        
+        if (user == null) {
+            throw new RuntimeException("User not found in system");
+        }
+
+        // Verify the role matches what's expected
+        String expectedRole = firebaseRequest.getRole();
+        String actualRole = user.getRole().toString();
+        
+        if (!actualRole.equalsIgnoreCase(expectedRole)) {
+            throw new RuntimeException("Role mismatch. Expected: " + expectedRole + ", Found: " + actualRole);
+        }
+
+        // Generate JWT token for backend operations
+        String token = jwtTokenUtil.generateToken(firebaseRequest.getEmail());
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("token", token);
+        response.put("user", user);
+
+        return response;
+    }
+
+    public User createEmployee(CreateEmployeeRequest request) throws ExecutionException, InterruptedException {
+        // Only admins can create employees - this should be validated by security layer
+        // For now, we'll create the user with EMPLOYEE role
+        
+        // Check if user already exists
+        if (userService.existsByEmail(request.getEmail())) {
+            throw new RuntimeException("User with email already exists: " + request.getEmail());
+        }
+
+        User employee = new User();
+        employee.setUserId("user_" + System.currentTimeMillis()); // Generate unique ID
+        employee.setName(request.getFullName());
+        employee.setEmail(request.getEmail());
+        employee.setRole(User.UserRole.EMPLOYEE);
+        employee.setCreatedBy(request.getCreatedBy());
+        
+        // Note: We don't store password in backend since Firebase handles authentication
+        // Password is only used for initial Firebase user creation on frontend
+        
+        return userService.createUser(employee);
+    }
+
+    public User registerUser(User user) throws ExecutionException, InterruptedException {
+        if (userService.existsByEmail(user.getEmail())) {
+            throw new RuntimeException("User with email already exists: " + user.getEmail());
+        }
+
+        // Set default role if not specified
+        if (user.getRole() == null) {
+            user.setRole(User.UserRole.EMPLOYEE);
+        }
+
+        // Encode password
+        if (user.getPassword() != null) {
+            user.setPassword(passwordEncoder.encode(user.getPassword()));
+        }
+
+        return userService.createUser(user);
+    }
+
+    public User getCurrentUser(String email) throws ExecutionException, InterruptedException {
+        return userService.getUserByEmail(email);
+    }
+}

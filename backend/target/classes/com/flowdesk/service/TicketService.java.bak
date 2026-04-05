@@ -1,0 +1,153 @@
+package com.flowdesk.service;
+
+import com.flowdesk.dto.TicketRequest;
+import com.flowdesk.dto.TicketStatusUpdateRequest;
+import com.flowdesk.model.Ticket;
+import com.flowdesk.model.TicketHistory;
+import com.flowdesk.repository.TicketRepository;
+import com.flowdesk.repository.TicketHistoryRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.Date;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
+@Service
+public class TicketService {
+
+    @Autowired
+    private TicketRepository ticketRepository;
+
+    @Autowired
+    private TicketHistoryRepository ticketHistoryRepository;
+
+    public Ticket createTicket(TicketRequest ticketRequest, String raisedBy) throws ExecutionException, InterruptedException {
+        Ticket ticket = new Ticket();
+        ticket.setTitle(ticketRequest.getTitle());
+        ticket.setDescription(ticketRequest.getDescription());
+        ticket.setCategory(ticketRequest.getCategory());
+        ticket.setPriority(ticketRequest.getPriority());
+        ticket.setRaisedBy(raisedBy);
+        ticket.setStatus(Ticket.TicketStatus.OPEN);
+
+        Ticket savedTicket = ticketRepository.save(ticket);
+
+        // Create history entry
+        TicketHistory history = new TicketHistory();
+        history.setTicketId(savedTicket.getTicketId());
+        history.setAction(TicketHistory.TicketHistoryAction.CREATED);
+        history.setDescription("Ticket created: " + savedTicket.getTitle());
+        history.setPerformedBy(raisedBy);
+        ticketHistoryRepository.save(history);
+
+        return savedTicket;
+    }
+
+    public Ticket getTicketById(String ticketId) throws ExecutionException, InterruptedException {
+        return ticketRepository.findById(ticketId);
+    }
+
+    public List<Ticket> getTicketsByUser(String userId) throws ExecutionException, InterruptedException {
+        return ticketRepository.findByRaisedBy(userId);
+    }
+
+    public List<Ticket> getAssignedTickets(String userId) throws ExecutionException, InterruptedException {
+        return ticketRepository.findByAssignedTo(userId);
+    }
+
+    public List<Ticket> getTicketsByStatus(Ticket.TicketStatus status) throws ExecutionException, InterruptedException {
+        return ticketRepository.findByStatus(status);
+    }
+
+    public List<Ticket> getAllTickets() throws ExecutionException, InterruptedException {
+        return ticketRepository.findAll();
+    }
+
+    public List<Ticket> getAllTicketsWithPagination(int page, int size) throws ExecutionException, InterruptedException {
+        return ticketRepository.findAllWithPagination(page, size);
+    }
+
+    public Ticket updateTicketStatus(String ticketId, TicketStatusUpdateRequest updateRequest, 
+                                   String performedBy) throws ExecutionException, InterruptedException {
+        Ticket ticket = ticketRepository.findById(ticketId);
+        if (ticket == null) {
+            throw new RuntimeException("Ticket not found with id: " + ticketId);
+        }
+
+        Ticket.TicketStatus previousStatus = ticket.getStatus();
+        ticket.setStatus(updateRequest.getStatus());
+
+        if (updateRequest.getStatus() == Ticket.TicketStatus.RESOLVED) {
+            ticket.setResolvedAt(new Date());
+        }
+
+        Ticket updatedTicket = ticketRepository.save(ticket);
+
+        // Create history entry
+        TicketHistory history = new TicketHistory();
+        history.setTicketId(ticketId);
+        history.setAction(TicketHistory.TicketHistoryAction.UPDATED);
+        history.setDescription(updateRequest.getComment() != null ? 
+            updateRequest.getComment() : 
+            "Status updated from " + previousStatus + " to " + updateRequest.getStatus());
+        history.setPerformedBy(performedBy);
+        history.setPreviousStatus(previousStatus);
+        history.setNewStatus(updateRequest.getStatus());
+        ticketHistoryRepository.save(history);
+
+        return updatedTicket;
+    }
+
+    public Ticket assignTicket(String ticketId, String assignedTo, String performedBy) throws ExecutionException, InterruptedException {
+        Ticket ticket = ticketRepository.findById(ticketId);
+        if (ticket == null) {
+            throw new RuntimeException("Ticket not found with id: " + ticketId);
+        }
+
+        ticket.setAssignedTo(assignedTo);
+        if (ticket.getStatus() == Ticket.TicketStatus.OPEN) {
+            ticket.setStatus(Ticket.TicketStatus.IN_PROGRESS);
+        }
+
+        Ticket updatedTicket = ticketRepository.save(ticket);
+
+        // Create history entry
+        TicketHistory history = new TicketHistory();
+        history.setTicketId(ticketId);
+        history.setAction(TicketHistory.TicketHistoryAction.ASSIGNED);
+        history.setDescription("Ticket assigned to " + assignedTo);
+        history.setPerformedBy(performedBy);
+        ticketHistoryRepository.save(history);
+
+        return updatedTicket;
+    }
+
+    public void deleteTicket(String ticketId) throws ExecutionException, InterruptedException {
+        if (!ticketRepository.existsById(ticketId)) {
+            throw new RuntimeException("Ticket not found with id: " + ticketId);
+        }
+
+        // Delete ticket history first
+        ticketHistoryRepository.deleteByTicketId(ticketId);
+
+        // Delete ticket
+        ticketRepository.deleteById(ticketId);
+    }
+
+    public List<TicketHistory> getTicketHistory(String ticketId) throws ExecutionException, InterruptedException {
+        return ticketHistoryRepository.findByTicketId(ticketId);
+    }
+
+    public long getTotalTicketCount() throws ExecutionException, InterruptedException {
+        return ticketRepository.count();
+    }
+
+    public long getTicketCountByStatus(Ticket.TicketStatus status) throws ExecutionException, InterruptedException {
+        return ticketRepository.countByStatus(status);
+    }
+
+    public List<Ticket> getTicketsByPriority(Ticket.TicketPriority priority) throws ExecutionException, InterruptedException {
+        return ticketRepository.findByPriority(priority);
+    }
+}
